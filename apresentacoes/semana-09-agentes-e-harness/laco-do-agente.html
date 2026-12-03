@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Laço do Agente</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap">
+<style>
+/* Layout: console do harness. Controles a esquerda, a conversa que o harness monta no centro,
+   o painel do harness (contadores, evidencias) a direita. Empilha em telas estreitas. */
+:root {
+  --bg: #F4F7FA; --surface: #FFFFFF; --ink: #0F1C2E; --muted: #4B5D73; --faint: #8494A6; --line: #D8E0E9;
+  --amber: #A55A18; --amber-mark: #E08A3C; --amber-bg: #FBEFE1;
+  --teal: #0E5F55; --teal-mark: #17897B; --teal-bg: #E1F0ED;
+  --red: #B03426; --red-bg: #F8E3E0;
+  --code-bg: #0F1C2E; --code-fg: #DCE6F0; --code-dim: #8FA3B7;
+  --f-display: "Source Serif 4", Cambria, Georgia, serif;
+  --f-body: "IBM Plex Sans", Calibri, "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", Consolas, "SFMono-Regular", monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0B1420; --surface: #132131; --ink: #E6EDF5; --muted: #A3B4C6; --faint: #7489A0; --line: #26384C;
+  --amber: #EDA868; --amber-mark: #E08A3C; --amber-bg: #33261A;
+  --teal: #5CC8B8; --teal-mark: #2FA592; --teal-bg: #12302C;
+  --red: #EE8377; --red-bg: #3A1F1C;
+  --code-bg: #08111B; --code-fg: #DCE6F0; --code-dim: #7F94A9; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0B1420; --surface: #132131; --ink: #E6EDF5; --muted: #A3B4C6; --faint: #7489A0; --line: #26384C;
+  --amber: #EDA868; --amber-mark: #E08A3C; --amber-bg: #33261A;
+  --teal: #5CC8B8; --teal-mark: #2FA592; --teal-bg: #12302C;
+  --red: #EE8377; --red-bg: #3A1F1C;
+  --code-bg: #08111B; --code-fg: #DCE6F0; --code-dim: #7F94A9; color-scheme: dark; }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 15px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 40px; }
+.wrap { max-width: 1320px; margin: 0 auto; display: grid; gap: 18px; }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(1.6rem, 3vw, 2.2rem); line-height: 1.15; }
+h2 { font-size: 1.15rem; }
+.eyebrow { font-size: .72rem; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--amber); }
+.lead { color: var(--muted); max-width: 70ch; margin: 6px 0 0; }
+.mono { font-family: var(--f-mono); }
+header { display: grid; gap: 4px; }
+
+.grid { display: grid; grid-template-columns: 290px minmax(0, 1fr) 300px; gap: 18px; align-items: start; }
+@media (max-width: 1100px) { .grid { grid-template-columns: 270px minmax(0, 1fr); } .painel { grid-column: 1 / -1; } }
+@media (max-width: 760px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+
+.box { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+.box h2 { margin-bottom: 10px; }
+.label { font-size: .72rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); margin: 14px 0 6px; }
+.label:first-child { margin-top: 0; }
+
+/* controles */
+.perguntas { display: grid; gap: 8px; }
+.perg { text-align: left; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 8px;
+  padding: 10px 12px; font: inherit; font-size: .9rem; cursor: pointer; display: grid; gap: 2px; }
+.perg small { color: var(--faint); font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; font-weight: 600; }
+.perg[aria-pressed="true"] { border-color: var(--amber-mark); background: var(--amber-bg); }
+.modos { display: grid; grid-template-columns: repeat(2, 1fr); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.modo { border: 0; background: var(--surface); color: var(--muted); font: inherit; font-size: .82rem; font-weight: 600; padding: 9px 4px; cursor: pointer; }
+.modo + .modo { border-left: 1px solid var(--line); }
+.modo[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.ajuda { color: var(--muted); font-size: .86rem; margin: 8px 0 0; }
+.botoes { display: flex; gap: 8px; flex-wrap: wrap; }
+button.acao { font: inherit; font-size: .88rem; font-weight: 600; border-radius: 7px; padding: 8px 14px; cursor: pointer;
+  border: 1px solid var(--ink); background: var(--ink); color: var(--surface); }
+button.acao.sec { background: transparent; color: var(--ink); border-color: var(--line); }
+button.acao:disabled { opacity: .4; cursor: default; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--amber-mark); outline-offset: 2px; }
+input[type="text"], select, textarea { width: 100%; font: inherit; font-size: .9rem; padding: 8px 10px; border: 1px solid var(--line);
+  border-radius: 7px; background: var(--bg); color: var(--ink); }
+textarea { min-height: 70px; resize: vertical; }
+.linha { display: flex; gap: 8px; align-items: center; }
+.linha > :first-child { flex: 1; min-width: 0; }
+.k { display: flex; align-items: center; gap: 10px; font-size: .9rem; color: var(--muted); }
+.k input { flex: 1; accent-color: var(--amber-mark); }
+.k output { font-family: var(--f-mono); color: var(--ink); min-width: 1.5em; }
+
+/* conversa */
+.conversa { display: grid; gap: 10px; }
+.cabeca { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.toggle { font-size: .85rem; color: var(--muted); display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.msg { border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.msg .quem { display: flex; justify-content: space-between; gap: 10px; padding: 6px 12px; font-size: .74rem; font-weight: 600;
+  letter-spacing: .07em; text-transform: uppercase; border-bottom: 1px solid var(--line); }
+.msg .corpo { padding: 10px 12px; display: grid; gap: 8px; min-width: 0; }
+.msg.usuario .quem { background: var(--bg); color: var(--muted); }
+.msg.modelo { border-color: var(--amber-mark); }
+.msg.modelo .quem { background: var(--amber-bg); color: var(--amber); border-color: var(--amber-mark); }
+.msg.harness { border-color: var(--teal-mark); }
+.msg.harness .quem { background: var(--teal-bg); color: var(--teal); border-color: var(--teal-mark); }
+.msg.erro { border-color: var(--red); }
+.msg.erro .quem { background: var(--red-bg); color: var(--red); border-color: var(--red); }
+.msg.final { border-color: var(--ink); }
+.msg.final .quem { background: var(--ink); color: var(--surface); }
+.pensa { font-size: .88rem; color: var(--muted); font-style: italic; border-left: 3px solid var(--amber-mark); padding-left: 10px; }
+.call { font-family: var(--f-mono); font-size: .9rem; overflow-wrap: anywhere; }
+.call b { color: var(--amber); font-weight: 500; }
+.res { display: grid; gap: 6px; }
+.res-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 10px; align-items: baseline; font-size: .88rem;
+  padding: 6px 8px; border-radius: 6px; background: var(--bg); }
+.res-item .id { font-family: var(--f-mono); font-size: .8rem; color: var(--teal); }
+.res-item .pt { font-family: var(--f-mono); font-size: .75rem; color: var(--faint); font-variant-numeric: tabular-nums; }
+.res-item .rs { grid-column: 2 / 4; color: var(--muted); }
+.texto { font-size: .9rem; color: var(--ink); max-width: 75ch; }
+.texto mark { background: var(--amber-bg); color: inherit; border-bottom: 2px solid var(--amber-mark); padding: 0 1px; }
+pre.json { margin: 0; background: var(--code-bg); color: var(--code-fg); border-radius: 7px; padding: 10px 12px; font-family: var(--f-mono);
+  font-size: .78rem; line-height: 1.45; overflow-x: auto; white-space: pre; }
+.vazio { color: var(--faint); font-size: .9rem; padding: 18px; text-align: center; border: 1px dashed var(--line); border-radius: 9px; }
+.pipeline { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 4px; }
+@media (max-width: 560px) { .pipeline { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.etapa { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: .82rem; background: var(--bg); }
+.etapa b { display: block; font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+.etapa.cod b { color: var(--teal); }
+.etapa.mod b { color: var(--amber); }
+
+/* painel */
+.painel { display: grid; gap: 14px; }
+.cont { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cont div { background: var(--bg); border-radius: 8px; padding: 8px 10px; }
+.cont b { display: block; font-family: var(--f-display); font-size: 1.5rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.cont span { font-size: .78rem; color: var(--muted); }
+.ev { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ev li { display: flex; gap: 8px; align-items: flex-start; font-size: .88rem; }
+.ev .pill { font-size: .68rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; padding: 2px 7px; border-radius: 99px; white-space: nowrap; }
+.pill.ok { background: var(--teal-bg); color: var(--teal); }
+.pill.nao { background: var(--red-bg); color: var(--red); }
+.vistas { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-family: var(--f-mono); font-size: .76rem; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); }
+.chip.lida { border-color: var(--teal-mark); color: var(--teal); background: var(--teal-bg); }
+table.cmp { width: 100%; border-collapse: collapse; font-size: .84rem; font-variant-numeric: tabular-nums; }
+table.cmp th, table.cmp td { text-align: right; padding: 5px 6px; border-bottom: 1px solid var(--line); }
+table.cmp th:first-child, table.cmp td:first-child { text-align: left; }
+table.cmp th { font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); font-weight: 600; }
+.nota { font-size: .8rem; color: var(--faint); }
+
+details.box summary { cursor: pointer; font-family: var(--f-display); font-weight: 600; font-size: 1.05rem; }
+details.box[open] summary { margin-bottom: 12px; }
+.corpus { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.nota-c { border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-size: .86rem; display: grid; gap: 4px; }
+.nota-c .id { font-family: var(--f-mono); font-size: .76rem; color: var(--teal); }
+.nota-c p { margin: 0; color: var(--muted); }
+.dois { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+footer { color: var(--faint); font-size: .82rem; max-width: 90ch; }
+@media (prefers-reduced-motion: no-preference) { .msg.nova { animation: entra .25s ease-out; } }
+@keyframes entra { from { transform: translateY(4px); opacity: .6; } to { transform: none; opacity: 1; } }
+</style>
+
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Seminário · Agentes e harness</span>
+    <h1>Laço do agente: buscar, ler, decidir</h1>
+    <p class="lead">O modelo só escreve pedidos. Quem executa a ferramenta e devolve o resultado é o harness. Escolha uma pergunta e veja, passo a passo,
+      o agente decidir o que fazer a partir do que observou, e compare com um fluxo fixo que faz uma busca só.</p>
+  </header>
+
+  <div class="grid">
+    <section class="box" aria-labelledby="t-ctrl">
+      <h2 id="t-ctrl">Pergunta e modo</h2>
+      <div class="label">Pergunta do usuário</div>
+      <div class="perguntas" id="perguntas"></div>
+      <div class="label">Modo</div>
+      <div class="modos" role="group" aria-label="Modo">
+        <button class="modo" id="m-agente" data-modo="agente">Agente</button>
+        <button class="modo" id="m-fixo" data-modo="fixo">Fluxo fixo</button>
+      </div>
+      <p class="ajuda" id="ajuda"></p>
+      <div id="ctrl-agente">
+        <div class="label">Execução no papel</div>
+        <div class="botoes">
+          <button class="acao sec" id="voltar">Voltar</button>
+          <button class="acao" id="avancar">Próximo passo</button>
+          <button class="acao sec" id="tudo">Até o fim</button>
+        </div>
+        <p class="ajuda">Setas ← e → também avançam e voltam.</p>
+      </div>
+      <div id="ctrl-fixo" hidden>
+        <div class="label">O código do fluxo</div>
+        <label class="k" for="k">ler os primeiros <input type="range" id="k" min="1" max="4" value="2"><output id="k-out">2</output></label>
+      </div>
+    </section>
+
+    <section class="box" aria-labelledby="t-conv">
+      <div class="cabeca">
+        <h2 id="t-conv">O que o harness envia ao modelo</h2>
+        <label class="toggle" for="ver-json"><input type="checkbox" id="ver-json"> ver as mensagens em JSON</label>
+      </div>
+      <div class="conversa" id="conversa" aria-live="polite"></div>
+    </section>
+
+    <aside class="painel box" aria-labelledby="t-painel">
+      <h2 id="t-painel">Painel do harness</h2>
+      <div class="cont">
+        <div><b id="c-modelo">0</b><span>chamadas ao modelo</span></div>
+        <div><b id="c-ferr">0</b><span>chamadas de ferramenta</span></div>
+        <div><b id="c-pal">0</b><span>palavras no contexto</span></div>
+        <div><b id="c-passos">0/8</b><span>passos do limite</span></div>
+      </div>
+      <div>
+        <div class="label">Evidência no contexto</div>
+        <ul class="ev" id="evidencias"></ul>
+      </div>
+      <div>
+        <div class="label">Verbetes vistos (lidos em verde)</div>
+        <div class="vistas" id="vistas"></div>
+      </div>
+      <div>
+        <div class="label">Esta pergunta, nos dois desenhos</div>
+        <table class="cmp" id="cmp"></table>
+        <p class="nota">Fluxo fixo: uma busca com a pergunta inteira e leitura dos k primeiros resultados. Mesmo buscador, mesmos verbetes.</p>
+      </div>
+    </aside>
+  </div>
+
+  <div class="dois">
+    <details class="box" id="det-ferr">
+      <summary>As duas ferramentas, como o modelo as vê</summary>
+      <pre class="json" id="ferramentas"></pre>
+    </details>
+    <details class="box">
+      <summary>O laço do harness em 15 linhas</summary>
+      <pre class="json">mensagens = [{"role": "user", "content": pergunta}]
+for passo in range(LIMITE):                      # o harness conta os passos
+    resp = modelo(ferramentas, mensagens)          # uma chamada ao modelo
+    mensagens.append({"role": "assistant", "content": resp.content})
+    if resp.stop_reason != "tool_use":             # o modelo respondeu
+        return resp.texto
+    resultados = []
+    for bloco in resp.chamadas:                    # o modelo só pediu
+        saida = executar(bloco.name, bloco.input)  # quem executa é o harness
+        resultados.append({"type": "tool_result",
+                           "tool_use_id": bloco.id,
+                           "content": saida})
+    mensagens.append({"role": "user", "content": resultados})
+return "parei: limite de passos"</pre>
+    </details>
+  </div>
+
+  <details class="box">
+    <summary>Os 11 verbetes que o buscador indexa</summary>
+    <div class="corpus" id="corpus"></div>
+  </details>
+
+  <footer>
+    As decisões do modo Agente (o texto em itálico e cada chamada) foram escritas por nós, como uma execução no papel; nenhum modelo de linguagem roda nesta página.
+    Os resultados das ferramentas são reais: o buscador é um BM25 (k1 = 1,2; b = 0,75) sobre título, resumo e texto dos verbetes, sem stemming, e
+    <span class="mono">ler</span> devolve o texto completo. Os verbetes são textos curtos sobre literatura brasileira, escritos por nós com fatos públicos.
+    "Evidência no contexto" verifica se trechos-chave chegaram ao modelo, não se a resposta está certa.
+  </footer>
+</div>
+
+<script>
+/* Motor do exemplo da semana 9: uma pequena base de verbetes, as duas ferramentas
+   (buscar e ler) e o harness que executa as chamadas. O mesmo arquivo roda no Node
+   (para gerar os numeros dos slides) e e embutido no HTML interativo. */
+(function (raiz) {
+  const CORPUS = [
+    { id: "academia-brasileira-de-letras", titulo: "Academia Brasileira de Letras",
+      resumo: "Instituição literária fundada no Rio de Janeiro em 1897.",
+      corpo: "A Academia tem 40 membros efetivos e perpétuos, chamados de imortais. Foi fundada em 20 de julho de 1897 por um grupo de escritores; Machado de Assis foi seu primeiro presidente e ocupou o cargo até morrer, em 1908. A sede fica no Petit Trianon, no centro do Rio." },
+    { id: "machado-de-assis", titulo: "Machado de Assis",
+      resumo: "Escritor brasileiro, autor de Dom Casmurro e Memórias Póstumas de Brás Cubas.",
+      corpo: "Joaquim Maria Machado de Assis nasceu no Rio de Janeiro em 21 de junho de 1839 e morreu na mesma cidade em 1908. Foi cronista, contista, poeta e romancista. Seus romances mais conhecidos são Memórias Póstumas de Brás Cubas, de 1881, Quincas Borba, de 1891, e Dom Casmurro, de 1899." },
+    { id: "dom-casmurro", titulo: "Dom Casmurro",
+      resumo: "Romance de Machado de Assis publicado em 1899.",
+      corpo: "Narrado por Bento Santiago, o Bentinho, conta a história dele com Capitu desde a adolescência. O narrador suspeita de que Capitu o traiu com o amigo Escobar, e o livro nunca confirma nem desmente a traição." },
+    { id: "memorias-postumas", titulo: "Memórias Póstumas de Brás Cubas",
+      resumo: "Romance de Machado de Assis publicado em 1881.",
+      corpo: "O narrador é um defunto autor, que conta a própria vida depois de morto. O livro é considerado o marco inicial do Realismo no Brasil." },
+    { id: "jose-de-alencar", titulo: "José de Alencar",
+      resumo: "Romancista brasileiro do Romantismo, autor de O Guarani e Iracema.",
+      corpo: "Nasceu em Messejana, hoje um bairro de Fortaleza, no Ceará, em 1829, e morreu no Rio de Janeiro em 1877. Publicou O Guarani em 1857 e Iracema em 1865." },
+    { id: "iracema", titulo: "Iracema",
+      resumo: "Romance de José de Alencar publicado em 1865.",
+      corpo: "Conta o amor entre a indígena Iracema e o português Martim, no litoral do Ceará. O nome Iracema é um anagrama de América." },
+    { id: "graciliano-ramos", titulo: "Graciliano Ramos",
+      resumo: "Escritor brasileiro do Modernismo, autor de Vidas Secas e São Bernardo.",
+      corpo: "Nasceu em Quebrangulo, Alagoas, em 1892, e morreu no Rio de Janeiro em 1953. Foi prefeito de Palmeira dos Índios. Publicou São Bernardo em 1934 e Vidas Secas em 1938." },
+    { id: "vidas-secas", titulo: "Vidas Secas",
+      resumo: "Romance de Graciliano Ramos publicado em 1938.",
+      corpo: "Acompanha a família de Fabiano, sinhá Vitória, os dois filhos e a cadela Baleia, retirantes no sertão nordestino durante a seca." },
+    { id: "guimaraes-rosa", titulo: "Guimarães Rosa",
+      resumo: "Escritor brasileiro, autor de Grande Sertão: Veredas.",
+      corpo: "Nasceu em Cordisburgo, Minas Gerais, em 1908, e morreu no Rio de Janeiro em 1967. Foi médico e diplomata. Grande Sertão: Veredas saiu em 1956." },
+    { id: "clarice-lispector", titulo: "Clarice Lispector",
+      resumo: "Escritora brasileira nascida na Ucrânia, autora de A Hora da Estrela.",
+      corpo: "Nasceu em Chechelnyk, na Ucrânia, em 1920, e chegou ainda bebê ao Brasil, onde cresceu no Recife. Publicou Perto do Coração Selvagem em 1943 e A Hora da Estrela em 1977, ano em que morreu no Rio de Janeiro." },
+    { id: "semana-de-arte-moderna", titulo: "Semana de Arte Moderna",
+      resumo: "Evento realizado em São Paulo em fevereiro de 1922.",
+      corpo: "Ocorreu no Theatro Municipal de São Paulo, de 13 a 17 de fevereiro de 1922, e marcou o início do Modernismo brasileiro. Participaram Mário de Andrade, Oswald de Andrade e Anita Malfatti, entre outros." },
+  ];
+
+  const PARADAS = new Set(("a o as os e de do da dos das em no na nos nas um uma uns umas para por com sem que " +
+    "se ao aos à às é foi ser como mais menos ou também outro outra cada só seu sua isso esse essa este esta " +
+    "qual quais quando onde quem deu").split(" "));
+
+  function normalizar(t) {
+    return t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  }
+  function tokenizar(t) {
+    const m = normalizar(t).match(/[a-z0-9]+(?:[-.,][a-z0-9]+)*/g) || [];
+    return m.filter((w) => !PARADAS.has(w));
+  }
+
+  /* BM25 (k1 = 1,2; b = 0,75) sobre titulo + resumo + corpo */
+  const K1 = 1.2, B = 0.75;
+  const DOCS = CORPUS.map((d) => tokenizar(d.titulo + " " + d.resumo + " " + d.corpo));
+  const MEDIO = DOCS.reduce((a, d) => a + d.length, 0) / DOCS.length;
+  const DF = {};
+  DOCS.forEach((d) => new Set(d).forEach((w) => { DF[w] = (DF[w] || 0) + 1; }));
+  const idf = (w) => Math.log(1 + (CORPUS.length - (DF[w] || 0) + 0.5) / ((DF[w] || 0) + 0.5));
+
+  function pontuar(consulta) {
+    const q = Array.from(new Set(tokenizar(consulta)));
+    return CORPUS.map(function (d, i) {
+      const tf = {};
+      DOCS[i].forEach((w) => { tf[w] = (tf[w] || 0) + 1; });
+      let s = 0;
+      q.forEach(function (w) {
+        if (!tf[w]) return;
+        s += idf(w) * tf[w] * (K1 + 1) / (tf[w] + K1 * (1 - B + B * DOCS[i].length / MEDIO));
+      });
+      return { id: d.id, pontuacao: s };
+    }).filter((r) => r.pontuacao > 0).sort((a, b) => b.pontuacao - a.pontuacao || (a.id < b.id ? -1 : 1));
+  }
+
+  const palavras = (t) => (t.match(/\S+/g) || []).length;
+
+  /* ---- as duas ferramentas, como o modelo as ve */
+  const FERRAMENTAS = [
+    { name: "buscar",
+      description: "Procura na base de verbetes e devolve até k resultados, cada um com id, título e resumo de uma linha. " +
+        "Não devolve o texto completo. Use para descobrir quais verbetes existem sobre um assunto.",
+      input_schema: { type: "object", properties: {
+        consulta: { type: "string", description: "palavras-chave; números e termos exatos ajudam" },
+        k: { type: "integer", description: "quantos resultados, de 1 a 5 (padrão 3)" } }, required: ["consulta"] } },
+    { name: "ler",
+      description: "Devolve o texto completo de um verbete já identificado. Use depois de buscar, com um id que apareceu nos resultados.",
+      input_schema: { type: "object", properties: {
+        id: { type: "string", description: "id exato de um verbete, como dom-casmurro" } }, required: ["id"] } },
+  ];
+
+  function buscar(args) {
+    const k = Math.max(1, Math.min(5, args.k || 3));
+    return pontuar(args.consulta || "").slice(0, k).map(function (r) {
+      const d = CORPUS.find((x) => x.id === r.id);
+      return { id: d.id, titulo: d.titulo, resumo: d.resumo, pontuacao: Math.round(r.pontuacao * 100) / 100 };
+    });
+  }
+  function ler(args) {
+    const d = CORPUS.find((x) => x.id === args.id);
+    if (!d) return { erro: "id desconhecido: " + args.id + ". Use um id que apareceu numa busca." };
+    return { id: d.id, titulo: d.titulo, texto: d.resumo + " " + d.corpo };
+  }
+
+  /* o harness: valida, executa e devolve o resultado como texto, sem decidir nada */
+  function executar(chamada) {
+    if (chamada.name === "buscar") {
+      if (typeof chamada.input.consulta !== "string" || !chamada.input.consulta.trim()) {
+        return { is_error: true, content: "argumento obrigatório ausente: consulta" };
+      }
+      return { content: buscar(chamada.input) };
+    }
+    if (chamada.name === "ler") {
+      const r = ler(chamada.input);
+      return r.erro ? { is_error: true, content: r.erro } : { content: r };
+    }
+    return { is_error: true, content: "ferramenta desconhecida: " + chamada.name };
+  }
+
+  /* ---- perguntas e execucoes no papel: as decisoes do modelo sao escritas por nos;
+     os resultados sao calculados por executar() */
+  const PERGUNTAS = [
+    { id: "multi", rotulo: "Duas etapas",
+      texto: "Em que ano nasceu o primeiro presidente da Academia Brasileira de Letras?",
+      evidencias: [["quem foi o primeiro presidente", "Machado de Assis foi seu primeiro presidente"],
+        ["quando ele nasceu", "Rio de Janeiro em 21 de junho de 1839"]],
+      passos: [
+        { pensa: "Não sei quem foi o primeiro presidente. Começo pela Academia, que está na pergunta.",
+          chamada: { name: "buscar", input: { consulta: "primeiro presidente Academia Brasileira de Letras" } } },
+        { pensa: "O verbete da Academia veio em primeiro, mas o resumo não diz quem a presidiu. Leio o texto.",
+          chamada: { name: "ler", input: { id: "academia-brasileira-de-letras" } } },
+        { pensa: "O primeiro presidente foi Machado de Assis. Agora a pergunta é sobre ele: busco pelo nome, que não estava na pergunta.",
+          chamada: { name: "buscar", input: { consulta: "Machado de Assis" } } },
+        { pensa: "O resumo diz quem ele é, mas não quando nasceu. Leio o verbete.",
+          chamada: { name: "ler", input: { id: "machado-de-assis" } } },
+        { pensa: "Tenho o nome e o ano. Nada na pergunta fica sem evidência: respondo.",
+          resposta: "1839. O primeiro presidente da Academia Brasileira de Letras foi Machado de Assis, que nasceu no Rio de Janeiro em 21 de junho de 1839." },
+      ] },
+    { id: "simples", rotulo: "Uma etapa",
+      texto: "Em que ano foi publicado Vidas Secas?",
+      evidencias: [["ano de publicação", "publicado em 1938"]],
+      passos: [
+        { pensa: "O título do livro basta como consulta.",
+          chamada: { name: "buscar", input: { consulta: "Vidas Secas" } } },
+        { pensa: "O verbete do livro veio em segundo, e o resumo dele já diz “publicado em 1938”. Não preciso ler o texto inteiro: respondo.",
+          resposta: "Em 1938." },
+      ] },
+    { id: "conteudo", rotulo: "Achar pelo conteúdo",
+      texto: "Quem escreveu o romance narrado por Bento Santiago?",
+      evidencias: [["o romance e o autor", "Romance de Machado de Assis publicado em 1899"]],
+      passos: [
+        { pensa: "Não sei o título do romance. Busco pelo nome do narrador.",
+          chamada: { name: "buscar", input: { consulta: "narrador Bento Santiago" } } },
+        { pensa: "O verbete de Dom Casmurro veio em primeiro, e o resumo já traz o autor. Respondo.",
+          resposta: "Machado de Assis. O romance é Dom Casmurro, de 1899, narrado por Bento Santiago, o Bentinho." },
+      ] },
+  ];
+
+  /* texto que o harness entregou ao modelo em um resultado */
+  function textoResultado(r) {
+    const c = r.content;
+    if (typeof c === "string") return c;
+    if (Array.isArray(c)) return c.map((x) => x.id + " " + x.titulo + " " + x.resumo).join("\n");
+    return c.titulo + " " + c.texto;
+  }
+
+  /* a evidencia esta no contexto? (comparacao sem acento e sem caixa) */
+  function cobertura(p, textos) {
+    const t = normalizar(textos.join("\n"));
+    return p.evidencias.map((e) => ({ rotulo: e[0], ok: t.indexOf(normalizar(e[1])) >= 0 }));
+  }
+
+  /* roda uma execucao do agente: cada passo e uma chamada ao modelo */
+  function rodarAgente(p) {
+    const passos = p.passos.map(function (ps) {
+      if (ps.resposta) return { pensa: ps.pensa, resposta: ps.resposta };
+      return { pensa: ps.pensa, chamada: ps.chamada, resultado: executar(ps.chamada) };
+    });
+    const recebidos = passos.filter((s) => s.chamada).map((s) => textoResultado(s.resultado));
+    const ev = cobertura(p, recebidos);
+    return { passos: passos, chamadasModelo: passos.length, chamadasFerramenta: passos.filter((s) => s.chamada).length,
+      lidas: passos.filter((s) => s.chamada && s.chamada.name === "ler" && !s.resultado.is_error).map((s) => s.chamada.input.id),
+      evidencias: ev, cobre: ev.every((e) => e.ok), palavrasContexto: palavras(p.texto) +
+        passos.filter((s) => s.chamada).reduce((a, s) => a + palavras(JSON.stringify(s.chamada.input)) + palavras(textoResultado(s.resultado)), 0) };
+  }
+
+  /* fluxo fixo: o codigo decide. Uma busca com a pergunta, le os k primeiros, uma chamada ao modelo */
+  function rodarFixo(p, k) {
+    const res = buscar({ consulta: p.texto, k: k });
+    const textos = res.map((r) => ler({ id: r.id }));
+    const ev = cobertura(p, textos.map((t) => t.titulo + " " + t.texto));
+    return { resultados: res, lidas: res.map((r) => r.id), textos: textos, chamadasModelo: 1, chamadasFerramenta: 1 + res.length,
+      evidencias: ev, cobre: ev.every((e) => e.ok),
+      palavrasContexto: palavras(p.texto) + textos.reduce((a, t) => a + palavras(t.titulo + " " + t.texto), 0) };
+  }
+
+  const API = { CORPUS, FERRAMENTAS, PERGUNTAS, normalizar, tokenizar, pontuar, buscar, ler, executar, textoResultado, cobertura,
+    rodarAgente, rodarFixo, palavras };
+  if (typeof module !== "undefined" && module.exports) module.exports = API; else raiz.Motor = API;
+})(typeof window !== "undefined" ? window : this);
+
+</script>
+<script>
+(function () {
+  const M = window.Motor;
+  const LIMITE = 8;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const st = { p: M.PERGUNTAS[0], modo: "agente", passo: 0, k: 2, json: false };
+
+  try { const s = JSON.parse(localStorage.getItem("laco9") || "{}"); if (s.modo === "fixo") st.modo = s.modo; if (s.json) st.json = true; } catch (e) {}
+  /* #agente-3 abre o agente no passo 3; #fixo-k3 abre o fluxo fixo com k = 3 */
+  const h = /^#(agente|fixo)(?:-k?(\d))?$/.exec(location.hash);
+  if (h) { st.modo = h[1]; if (h[2] && h[1] === "agente") st.passo0 = +h[2]; if (h[2] && h[1] === "fixo") st.k = +h[2]; }
+  function salvar() { try { localStorage.setItem("laco9", JSON.stringify({ modo: st.modo, json: st.json })); } catch (e) {} }
+
+  /* ---------- controles fixos */
+  $("perguntas").innerHTML = M.PERGUNTAS.map((p, i) =>
+    '<button class="perg" data-i="' + i + '"><small>' + esc(p.rotulo) + "</small>" + esc(p.texto) + "</button>").join("");
+  $("perguntas").addEventListener("click", function (e) {
+    const b = e.target.closest(".perg"); if (!b) return;
+    st.p = M.PERGUNTAS[+b.dataset.i]; reiniciar(); render();
+  });
+  document.querySelectorAll(".modo").forEach((b) => b.addEventListener("click", function () {
+    st.modo = b.dataset.modo; salvar(); render();
+  }));
+  $("ferramentas").textContent = JSON.stringify(M.FERRAMENTAS, null, 2);
+  $("corpus").innerHTML = M.CORPUS.map((d) => '<div class="nota-c"><span class="id">' + d.id + "</span><b>" + esc(d.titulo) +
+    "</b><p>" + esc(d.resumo) + "</p><p>" + esc(d.corpo) + "</p></div>").join("");
+  $("ver-json").checked = st.json;
+  $("ver-json").addEventListener("change", function () { st.json = this.checked; salvar(); render(); });
+
+  $("avancar").addEventListener("click", () => { st.passo = Math.min(st.p.passos.length, st.passo + 1); render(); });
+  $("voltar").addEventListener("click", () => { st.passo = Math.max(0, st.passo - 1); render(); });
+  $("tudo").addEventListener("click", () => { st.passo = st.p.passos.length; render(); });
+  document.addEventListener("keydown", function (e) {
+    if (st.modo !== "agente" || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+    if (e.key === "ArrowRight") $("avancar").click();
+    if (e.key === "ArrowLeft") $("voltar").click();
+  });
+  $("k").addEventListener("input", function () { st.k = +this.value; $("k-out").textContent = this.value; render(); });
+
+  function reiniciar() { st.passo = 0; }
+
+  /* ---------- trajetoria do agente ate o passo atual: [{pensa, chamada, resultado} | {resposta}] */
+  function trajetoria() {
+    return M.rodarAgente(st.p).passos.slice(0, st.passo);
+  }
+
+  /* ---------- desenho */
+  function destacar(texto) {
+    let h = esc(texto);
+    st.p.evidencias.forEach(function (e) {
+      const alvo = esc(e[1]);
+      const i = M.normalizar(h).indexOf(M.normalizar(alvo));
+      if (i >= 0) h = h.slice(0, i) + "<mark>" + h.slice(i, i + alvo.length) + "</mark>" + h.slice(i + alvo.length);
+    });
+    return h;
+  }
+  function htmlResultado(r) {
+    const c = r.content;
+    if (r.is_error) return '<div class="texto">' + esc(c) + "</div>";
+    if (Array.isArray(c)) {
+      if (!c.length) return '<div class="texto">Nenhum verbete com essas palavras.</div>';
+      return '<div class="res">' + c.map((x) => '<div class="res-item"><span class="id">' + x.id + "</span><b>" + esc(x.titulo) +
+        '</b><span class="pt">' + x.pontuacao.toFixed(2).replace(".", ",") + '</span><span class="rs">' + destacar(x.resumo) + "</span></div>").join("") + "</div>";
+    }
+    return '<div class="texto"><b>' + esc(c.titulo) + "</b><br>" + destacar(c.texto) + "</div>";
+  }
+  function msg(classe, quem, direita, corpo, nova) {
+    return '<div class="msg ' + classe + (nova ? " nova" : "") + '"><div class="quem"><span>' + quem + "</span><span>" + (direita || "") +
+      '</span></div><div class="corpo">' + corpo + "</div></div>";
+  }
+  function argsTxt(input) {
+    return Object.keys(input).map((k) => k + "=" + JSON.stringify(input[k])).join(", ");
+  }
+
+  function renderConversa(traj) {
+    const out = [];
+    const ult = traj.length - 1;
+    out.push(msg("usuario", "Usuário", "", '<div class="texto">' + esc(st.p.texto) + "</div>"));
+    traj.forEach(function (s, i) {
+      const id = "toolu_0" + (i + 1);
+      if (s.resposta !== undefined) {
+        const corpo = (s.pensa ? '<div class="pensa">' + esc(s.pensa) + "</div>" : "") +
+          (st.json ? '<pre class="json">' + esc(JSON.stringify({ role: "assistant", stop_reason: "end_turn",
+            content: [{ type: "text", text: s.resposta }] }, null, 2)) + "</pre>" : '<div class="texto">' + esc(s.resposta) + "</div>");
+        out.push(msg("final", "Modelo · resposta final", "chamada " + (i + 1), corpo, i === ult));
+        return;
+      }
+      const corpoM = (s.pensa ? '<div class="pensa">' + esc(s.pensa) + "</div>" : "") +
+        (st.json ? '<pre class="json">' + esc(JSON.stringify({ role: "assistant", stop_reason: "tool_use",
+          content: [{ type: "tool_use", id: id, name: s.chamada.name, input: s.chamada.input }] }, null, 2)) + "</pre>"
+          : '<div class="call"><b>' + s.chamada.name + "</b>(" + esc(argsTxt(s.chamada.input)) + ")</div>");
+      out.push(msg("modelo", "Modelo · pede uma ferramenta", "chamada " + (i + 1), corpoM, i === ult));
+      const r = s.resultado;
+      const corpoH = st.json ? '<pre class="json">' + esc(JSON.stringify({ role: "user", content: [Object.assign({ type: "tool_result",
+          tool_use_id: id }, r.is_error ? { is_error: true } : {}, { content: typeof r.content === "string" ? r.content : JSON.stringify(r.content) })] }, null, 2)) + "</pre>"
+        : htmlResultado(r);
+      out.push(msg(r.is_error ? "erro" : "harness", r.is_error ? "Harness · erro devolvido" : "Harness · executa e devolve",
+        s.chamada.name, corpoH, i === ult));
+    });
+    return out.join("");
+  }
+
+  function renderFixo() {
+    const f = M.rodarFixo(st.p, st.k);
+    const etapas = '<div class="pipeline">' +
+      '<div class="etapa cod"><b>código</b>buscar(pergunta, k=' + st.k + ")</div>" +
+      '<div class="etapa cod"><b>código</b>ler os ' + st.k + " primeiros</div>" +
+      '<div class="etapa cod"><b>código</b>monta um prompt só</div>' +
+      '<div class="etapa mod"><b>modelo</b>1 chamada: responde</div></div>';
+    const out = [etapas, msg("usuario", "Usuário", "", '<div class="texto">' + esc(st.p.texto) + "</div>")];
+    out.push(msg("harness", "Código · busca com a pergunta inteira", "buscar", htmlResultado({ content: f.resultados })));
+    f.textos.forEach((t) => out.push(msg("harness", "Código · lê sem perguntar ao modelo", "ler", htmlResultado({ content: t }))));
+    const falta = f.evidencias.filter((e) => !e.ok).map((e) => e.rotulo);
+    out.push(msg(falta.length ? "erro" : "final", "Modelo · a única chamada", "",
+      '<div class="texto">' + (falta.length
+        ? "O prompt chega ao modelo sem: <b>" + esc(falta.join("; ")) + "</b>. Ele não pode buscar de novo: ou diz que não encontrou, ou completa por conta própria."
+        : "Toda a evidência necessária está no prompt. Uma chamada basta para responder.") + "</div>"));
+    return { html: out.join(""), f: f };
+  }
+
+  function contar(traj) {
+    const comChamada = traj.filter((s) => s.chamada);
+    const palavras = M.palavras(st.p.texto) + comChamada.reduce((a, s) =>
+      a + M.palavras(JSON.stringify(s.chamada.input)) + M.palavras(M.textoResultado(s.resultado)), 0);
+    const ev = M.cobertura(st.p, comChamada.map((s) => M.textoResultado(s.resultado)));
+    const vistas = [], lidas = [];
+    comChamada.forEach(function (s) {
+      if (s.resultado.is_error) return;
+      if (Array.isArray(s.resultado.content)) s.resultado.content.forEach((r) => { if (vistas.indexOf(r.id) < 0) vistas.push(r.id); });
+      else { lidas.push(s.resultado.content.id); if (vistas.indexOf(s.resultado.content.id) < 0) vistas.push(s.resultado.content.id); }
+    });
+    return { modelo: traj.length, ferr: comChamada.length, palavras: palavras, ev: ev, vistas: vistas, lidas: lidas, passos: traj.length };
+  }
+
+  function render() {
+    document.querySelectorAll(".perg").forEach((b) => b.setAttribute("aria-pressed", M.PERGUNTAS[+b.dataset.i] === st.p));
+    document.querySelectorAll(".modo").forEach((b) => b.setAttribute("aria-pressed", b.dataset.modo === st.modo));
+    $("ctrl-agente").hidden = st.modo !== "agente";
+    $("ctrl-fixo").hidden = st.modo !== "fixo";
+    $("ajuda").textContent = {
+      agente: "O modelo escolhe cada passo a partir do que já observou. O itálico é o porquê, escrito por nós.",
+      fixo: "O código decide tudo: uma busca, leitura dos primeiros resultados e uma única chamada ao modelo.",
+    }[st.modo];
+    $("ver-json").parentElement.hidden = st.modo === "fixo";
+
+    let c;
+    if (st.modo === "fixo") {
+      const r = renderFixo();
+      $("conversa").innerHTML = r.html;
+      const vistas = r.f.resultados.map((x) => x.id);
+      c = { modelo: 1, ferr: r.f.chamadasFerramenta, palavras: r.f.palavrasContexto, ev: r.f.evidencias, vistas: vistas, lidas: vistas, passos: 1 };
+    } else {
+      const traj = trajetoria();
+      c = contar(traj);
+      let html = renderConversa(traj);
+      if (st.passo < st.p.passos.length) {
+        html += '<div class="vazio">Passo ' + (st.passo + 1) + " de " + st.p.passos.length + ": o harness chama o modelo de novo com tudo o que está acima.</div>";
+      }
+      $("conversa").innerHTML = html;
+      $("avancar").disabled = st.passo >= st.p.passos.length;
+      $("tudo").disabled = st.passo >= st.p.passos.length;
+      $("voltar").disabled = st.passo === 0;
+    }
+    $("c-modelo").textContent = c.modelo;
+    $("c-ferr").textContent = c.ferr;
+    $("c-pal").textContent = c.palavras;
+    $("c-passos").textContent = (st.modo === "fixo" ? "–" : c.passos + "/" + LIMITE);
+    $("evidencias").innerHTML = c.ev.map((e) => '<li><span class="pill ' + (e.ok ? "ok" : "nao") + '">' + (e.ok ? "no contexto" : "falta") +
+      "</span><span>" + esc(e.rotulo) + "</span></li>").join("");
+    $("vistas").innerHTML = c.vistas.length ? c.vistas.map((v) => '<span class="chip' + (c.lidas.indexOf(v) >= 0 ? " lida" : "") + '">' + v + "</span>").join("")
+      : '<span class="nota">nenhum ainda</span>';
+
+    const a = M.rodarAgente(st.p), f2 = M.rodarFixo(st.p, st.k);
+    const sim = (x) => (x ? "sim" : "não");
+    $("cmp").innerHTML = "<tr><th></th><th>agente</th><th>fixo, k=" + st.k + "</th></tr>" +
+      "<tr><td>chamadas ao modelo</td><td>" + a.chamadasModelo + "</td><td>" + f2.chamadasModelo + "</td></tr>" +
+      "<tr><td>chamadas de ferramenta</td><td>" + a.chamadasFerramenta + "</td><td>" + f2.chamadasFerramenta + "</td></tr>" +
+      "<tr><td>palavras no contexto</td><td>" + a.palavrasContexto + "</td><td>" + f2.palavrasContexto + "</td></tr>" +
+      "<tr><td>evidência completa</td><td>" + sim(a.cobre) + "</td><td>" + sim(f2.cobre) + "</td></tr>";
+  }
+
+  reiniciar();
+  if (st.passo0) st.passo = Math.min(st.passo0, st.p.passos.length);
+  $("k").value = st.k; $("k-out").textContent = st.k;
+  render();
+})();
+</script>
+
+</body>
+</html>
