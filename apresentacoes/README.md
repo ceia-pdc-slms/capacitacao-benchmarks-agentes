@@ -13,6 +13,7 @@ Este é o acervo das apresentações de nivelamento. Cada pasta semanal reúne s
 | [Semana 6 — Desenho experimental](semana-06-desenho-experimental/README.md) | Slides em PDF e experimento de LoRA versus baselines, com repetição por seed e rastreabilidade |
 | [Semana 7 — PEFT, LoRA e QLoRA](semana-07-peft-lora-e-qlora/README.md) | Slides em PowerPoint e notebook didático de adaptação eficiente |
 | [Semana 8 — Tool-calling e benchmarks agênticos](semana-08-tool-calling-e-benchmarks-agenticos/README.md) | Slides em PowerPoint, notebook mini-BFCL em português e referências |
+| [Semana 9 — Agentes e harness](semana-09-agentes-e-harness/README.md) | Slides em PowerPoint, simulador do laço do agente em HTML e referências |
 
 As oito semanas possuem slides e artefatos no acervo. Veja a [jornada resumida do time](../docs/jornada-nivelamento.md) para acompanhar a progressão entre os temas e a transição para a reprodução de papers.
 
